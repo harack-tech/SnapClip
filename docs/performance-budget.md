@@ -51,6 +51,38 @@ wgpu binaryはGlowより7,247,168 bytes大きく、計測した空UI process RSS
 
 このi7での単一thread結果は20秒素材を各runで実時間より短くdecodeした値である。Core 2 Duo級CPUへの性能予測には使わない。対象CPUでの測定は未実施で、同じスクリプトを対象機で実行する。
 
+## Phase 4 VideoDecoder / preview RGBA変換
+
+Phase 4のintegration testで、生成した1920x1080 H.264 fixture全体を
+`VideoDecoder`でdecodeし、各frameを最大1280x720 RGBA8へ縮小した。
+計測はdecoder open後に開始するため、`elapsed_ms`はpacket decode・frame変換・
+frame返却の区間であり、file open/Probe時間は含まない。
+
+| 条件 | 値 |
+|---|---|
+| Host | Fedora Linux 45 x86_64、glibc 2.44 |
+| CPU / RAM / GPU | Intel Core i7-6600U @ 2.60 GHz、2 cores / 4 logical CPUs、11 GiB / Intel HD Graphics 520（decodeでは未使用） |
+| Rust | rustc/cargo 1.100.1、release test binary |
+| Decoder | private FFmpeg shared libraries 8.0.1、software decode、FFmpeg default thread設定 |
+| Fixture | Matroska H.264、1920x1080、25 fps、25 frames、1秒、165,669 bytes。system FFmpeg 9.0.3 / libopenh264で生成 |
+| Output | 最大1280x720、RGBA8。owned frameを1枚ずつ返却し、frame queueなし |
+
+| Run | Decoder elapsed | Process user CPU | Process system CPU | Process wall time | Peak RSS |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 201 ms | 0.21 s | 0.02 s | 0.25 s | 26,644 KiB |
+| 2 | 156 ms | 0.16 s | 0.02 s | 0.19 s | 26,528 KiB |
+| 3 | 170 ms | 0.18 s | 0.02 s | 0.21 s | 26,560 KiB |
+
+25 framesに対するdecoder計測の中央値は170 ms（このfixtureでは約147
+frames/s）だった。Process peak RSSにはRust test harnessとロード済みFFmpeg
+libraryを含み、個別allocationの測定値ではない。最大RGBA出力frameは
+3,686,400 bytes（3.52 MiB）。Audio出力は1 chunk 100 ms以下、allocation
+64 MiB以下。48 kHz stereo f32では100 ms chunkは38,400 bytes。Phase 4では
+再生queueを実装していない。
+
+これは単一hostでのdecoder/API測定であり、旧CPUでのリアルタイム保証ではない。
+Core 2 Duo級CPU、他OS、glibc 2.28は引き続き未検証。
+
 ## 測定コマンド
 
 ```sh

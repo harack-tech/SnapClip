@@ -58,6 +58,16 @@ make_av_fixture matroska "$output_dir/mkv-h264-aac.mkv"
 "$ffmpeg_bin" -hide_banner -loglevel error -y \
     -f lavfi -i "sine=frequency=440:sample_rate=48000" -t 1 \
     -c:a pcm_s16le "$output_dir/audio-only.wav"
+"$ffmpeg_bin" -hide_banner -loglevel error -y \
+    -f lavfi -i "sine=frequency=440:sample_rate=44100" -t 1 \
+    -ac 2 -c:a pcm_s16le "$output_dir/audio-44100-stereo.wav"
+"$ffmpeg_bin" -hide_banner -loglevel error -y \
+    -f lavfi -i "anullsrc=sample_rate=48000:channel_layout=5.1" -t 1 \
+    -c:a pcm_s16le "$output_dir/audio-5.1.wav"
+"$ffmpeg_bin" -hide_banner -loglevel error -y \
+    -f lavfi -i "testsrc2=size=1920x1080:rate=25" -t 1 \
+    -an -c:v libopenh264 -b:v 1200k -pix_fmt yuv420p \
+    -f matroska "$output_dir/high-resolution.mkv"
 
 mkdir -p "$output_dir/vfr-source"
 (
@@ -160,7 +170,8 @@ fi
     : > "$output_dir/manifest-errors.txt"
     for fixture in \
         mp4-h264-aac.mp4 mov-h264-aac.mov mkv-h264-aac.mkv \
-        avi-mpeg4.avi mjpeg.avi audio-only.mp3 audio-only.wav vfr.mkv \
+        avi-mpeg4.avi mjpeg.avi audio-only.mp3 audio-only.wav \
+        audio-44100-stereo.wav audio-5.1.wav high-resolution.mkv vfr.mkv \
         video-only.mkv multiple-audio.mkv rotation.mp4 corrupted.mp4 \
         truncated.mp4 no-streams.mkv unsupported-codec.mkv
     do

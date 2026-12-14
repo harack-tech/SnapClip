@@ -14,4 +14,6 @@ silently skipped.
 The generated manifest records the generator version/configuration and
 ffprobe's format/stream metadata for each media file. It includes valid
 empty-stream and unsupported-codec Matroska inputs as separate edge cases,
-in addition to the eleven required fixture categories.
+in addition to the eleven required fixture categories. Phase 4 also adds a
+1920x1080 video for preview downscaling, a 44.1 kHz stereo WAV for audio
+resampling, and a 5.1 WAV for channel downmix tests.
