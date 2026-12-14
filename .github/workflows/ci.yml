@@ -1,0 +1,116 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  SNAPCLIP_BUILD_NUMBER: ${{ github.run_number }}
+  SNAPCLIP_GIT_COMMIT: ${{ github.sha }}
+
+jobs:
+  linux:
+    name: Linux quality gates
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy, rustfmt
+      - name: Install FFmpeg build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes build-essential ffmpeg gnupg nasm pkg-config yasm
+          curl --fail --location --retry 3 \
+            https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output /tmp/llvm-snapshot.gpg.key
+          sudo gpg --dearmor --yes \
+            --output /usr/share/keyrings/llvm-archive-keyring.gpg \
+            /tmp/llvm-snapshot.gpg.key
+          echo "deb [signed-by=/usr/share/keyrings/llvm-archive-keyring.gpg] https://apt.llvm.org/noble/ llvm-toolchain-noble-20 main" \
+            | sudo tee /etc/apt/sources.list.d/llvm-20.list
+          sudo apt-get update
+          sudo apt-get install --yes clang-20 libclang-20-dev
+      - name: Build private FFmpeg 8.0.1
+        run: |
+          curl --fail --location --retry 3 \
+            https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz \
+            --output /tmp/ffmpeg-8.0.1.tar.xz
+          mkdir -p "$RUNNER_TEMP/ffmpeg-src" "$RUNNER_TEMP/ffmpeg"
+          tar -xJf /tmp/ffmpeg-8.0.1.tar.xz \
+            --strip-components=1 -C "$RUNNER_TEMP/ffmpeg-src"
+          cd "$RUNNER_TEMP/ffmpeg-src"
+          ./configure \
+            --prefix="$RUNNER_TEMP/ffmpeg" \
+            --libdir="$RUNNER_TEMP/ffmpeg/lib" \
+            --disable-gpl \
+            --disable-nonfree \
+            --enable-shared \
+            --disable-static \
+            --enable-pic \
+            --disable-autodetect \
+            --disable-doc \
+            --disable-debug \
+            --disable-programs
+          make -j"$(nproc)"
+          make install
+      - name: Configure FFmpeg and Clang environment
+        run: |
+          echo "LIBCLANG_PATH=/usr/lib/llvm-20/lib" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-isystem /usr/lib/llvm-20/lib/clang/20/include" >> "$GITHUB_ENV"
+          echo "FFMPEG_PKG_CONFIG_PATH=$RUNNER_TEMP/ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "PKG_CONFIG_PATH=$RUNNER_TEMP/ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ffmpeg/lib" >> "$GITHUB_ENV"
+          echo "SNAPCLIP_TEST_FIXTURE_DIR=$GITHUB_WORKSPACE/target/phase3-fixtures" >> "$GITHUB_ENV"
+      - name: Verify native dependency versions
+        run: |
+          test "$(pkg-config --modversion libavformat)" = "62.3.100"
+          test "$(pkg-config --modversion libavcodec)" = "62.11.100"
+          test -f /usr/lib/llvm-20/lib/clang/20/include/stddef.h
+      - name: Generate and verify Phase 3 fixtures
+        run: |
+          SNAPCLIP_FIXTURE_FFMPEG=/usr/bin/ffmpeg \
+          SNAPCLIP_FIXTURE_FFPROBE=/usr/bin/ffprobe \
+            bash crates/snapclip-ffmpeg/tests/fixtures/generate.sh target/phase3-fixtures
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --workspace
+      - name: Inspect domain dependencies
+        run: cargo tree -p snapclip-domain
+      - name: Inspect isolated FFmpeg dependency tree
+        run: |
+          cargo tree -p snapclip-ffmpeg -e features
+          cargo tree -i rsmpeg
+      - name: Build workspace
+        run: cargo build --workspace
+      - name: Run minimal application
+        run: cargo run -p snapclip-app --quiet
+      - name: Run opt-in diagnostics
+        run: cargo run -p snapclip-app -- --diagnostics
+
+  cross-platform-build:
+    name: App and domain build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-latest
+          - macos-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy, rustfmt
+      - name: Build app and domain skeleton
+        run: cargo build -p snapclip-app -p snapclip-domain --all-targets

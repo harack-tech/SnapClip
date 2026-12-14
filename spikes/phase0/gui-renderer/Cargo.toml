@@ -1,0 +1,11 @@
+[package]
+name = "phase0-gui-renderer"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+eframe = { version = "=0.38.0", default-features = false, features = ["default_fonts", "x11"] }
+
+[features]
+renderer-glow = ["eframe/glow"]
+renderer-wgpu = ["eframe/wgpu"]

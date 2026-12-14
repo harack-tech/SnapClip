@@ -1,0 +1,17 @@
+[workspace]
+members = [
+    "crates/snapclip-app",
+    "crates/snapclip-domain",
+    "crates/snapclip-ffmpeg",
+]
+exclude = [
+    "spikes/phase0/cpal-versions",
+    "spikes/phase0/ffmpeg-cli-probe",
+    "spikes/phase0/ffmpeg8-rsmpeg",
+    "spikes/phase0/gui-renderer",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.100.1"

@@ -1,0 +1,7 @@
+[package]
+name = "phase0-ffmpeg8-rsmpeg"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+rsmpeg = { version = "=0.18.0+ffmpeg.8.0" }

@@ -1,0 +1,13 @@
+[package]
+name = "phase0-cpal-versions"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cpal-017 = { package = "cpal", version = "=0.17.3", optional = true }
+cpal-018 = { package = "cpal", version = "=0.18.2", optional = true }
+
+[features]
+candidate-017 = ["dep:cpal-017"]
+candidate-018 = ["dep:cpal-018"]
+candidate-both = ["candidate-017", "candidate-018"]

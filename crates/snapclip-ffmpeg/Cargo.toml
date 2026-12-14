@@ -1,0 +1,8 @@
+[package]
+name = "snapclip-ffmpeg"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+rsmpeg = { version = "=0.18.0+ffmpeg.8.0" }
