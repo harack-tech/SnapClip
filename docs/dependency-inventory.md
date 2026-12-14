@@ -7,6 +7,7 @@
 | `snapclip-app` | None | None | Startup scaffold, typed errors, and opt-in diagnostics use the Rust standard library. |
 | `snapclip-domain` | `serde = 1.0.230`, `serde_json = 1.0.157` | None | Typed project serialization; defaults disabled, with only `serde` `derive,std` and `serde_json` `std`. |
 | `snapclip-ffmpeg` | `rsmpeg = 0.18.0+ffmpeg.8.0` (exact requirement) | FFmpeg 8.0.1 shared libraries; Clang/libclang 20 required for bindgen | Safe, isolated media probing and FFmpeg runtime diagnostics. |
+| `snapclip-audio` | `cpal = 0.17.3`, `ringbuf = 0.4.8`, `snapclip-domain` | Linux: ALSA development headers/libraries; Windows/macOS use CPAL's native backend | Device output, bounded PCM queue, timeline mixer, and audio diagnostics. |
 
 ### Phase 2 dependency details
 
@@ -31,15 +32,24 @@ Resolved licenses, versions, native versions, and the known zero-stream
 upstream boundary are further documented in
 [`ffmpeg-build-configuration.md`](ffmpeg-build-configuration.md).
 
-## Phase 0-only candidates (not product dependencies)
+### Phase 5 dependency details
 
-The following candidates remain confined to their independent `spikes/phase0/` manifests and lockfiles:
+| Crate | Purpose / alternative | License | Upstream MSRV / platform | Source archive | Enabled direct features |
+|---|---|---|---|---:|---|
+| `cpal 0.17.3` | Native audio-device discovery and output streams; platform-specific APIs would duplicate backend and device-lifecycle work. | Apache-2.0 | Package MSRV 1.78; README lists ALSA 1.82 and CoreAudio 1.80. macOS 12 runtime support remains unverified. | 153,337 bytes | Defaults disabled; no optional features enabled. Target-selected native backends still build (ALSA on Linux, WASAPI on Windows, CoreAudio on macOS). |
+| `ringbuf 0.4.8` | Lock-free SPSC PCM handoff; a handwritten lock-free ring would add memory-ordering risk. | MIT OR Apache-2.0 | No `rust-version` declared in package metadata; builds with project Rust 1.100.1. | 31,980 bytes | Defaults disabled; `alloc` only. |
 
-| Candidate | Phase 0 purpose | Phase 1 status |
+`snapclip-audio` also depends on the internal `snapclip-domain` crate for `MediaTime`, `Track`, and `Clip`. The resolved Linux feature tree includes `alsa 0.11.0`, `alsa-sys 0.4.0`, `libc 0.2.191`, `dasp_sample 0.11.0`, and `crossbeam-utils 0.8.23`; CPAL's ALSA backend requires `alsa-lib-devel` when building on Linux. `cargo tree -p snapclip-audio -e features` shows no active Tokio or async-std runtime. Reverse dependency checks confirm CPAL and ringbuf are referenced only by `snapclip-audio`, and rsmpeg only by `snapclip-ffmpeg`. Versions and features are from the committed `Cargo.lock`; archive sizes are source archives, not installed or compiled-size measurements.
+
+## Phase 0 candidate records and current status
+
+These records preserve the Phase 0 evaluation; some candidates were adopted by product crates in later phases.
+
+| Candidate | Phase 0 purpose | Current product status |
 |---|---|---|
-| eframe 0.38.0, Glow/wgpu | Renderer comparison | Not added to product workspace. |
-| rsmpeg 0.18.0+ffmpeg.8.0 / rusty_ffmpeg 0.16.7+ffmpeg.8 | FFmpeg 8 API and binding spike | Not added to Phase 1; introduced in Phase 3 only through `snapclip-ffmpeg`. |
-| CPAL 0.17.3 / 0.18.2 | Audio backend compatibility spike | Not added; macOS 12 evidence remains `NOT TESTED`. |
+| eframe 0.38.0, Glow/wgpu | Renderer comparison | Not added to product workspace; remains isolated under `spikes/phase0/`. |
+| rsmpeg 0.18.0+ffmpeg.8.0 / rusty_ffmpeg 0.16.7+ffmpeg.8 | FFmpeg 8 API and binding spike | Product dependency is isolated to `snapclip-ffmpeg`; the original spike remains separate. |
+| CPAL 0.17.3 / 0.18.2 | Audio backend compatibility spike | CPAL 0.17.3 is used only by `snapclip-audio`; the isolated version-comparison spike remains. macOS 12 evidence remains `NOT TESTED`. |
 | Rust standard-library CLI probe | Phase 0 missing/version/encoder behavior | Remains isolated under `spikes/phase0/`; app diagnostics report external CLI version/build configuration and library versions, but do not implement export or encoder checks. |
 
 The Phase 0 package versions, licenses, MSRV notes, feature trees, and compatibility evidence remain documented in [`phase0-dependency-versions.md`](phase0-dependency-versions.md). No blanket dependency update was performed.

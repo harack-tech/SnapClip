@@ -2,6 +2,7 @@
 members = [
     "crates/snapclip-app",
     "crates/snapclip-domain",
+    "crates/snapclip-audio",
     "crates/snapclip-ffmpeg",
 ]
 exclude = [

@@ -46,11 +46,17 @@
 | 外部CLIが見つからない場合の検出 | `PASS` | Rust `Command`スパイクで`CLI_NOT_FOUND`、終了コード2を確認。 |
 | 外部CLIの版不一致検出 | `PASS` | system FFmpeg 9.0.3を期待major 8で試験し、`CLI_VERSION_MISMATCH`を出力。 |
 | 外部CLIのencoder不足検出 | `PASS` | system / private FFmpegで未搭載の`libx264`を指定し、`ENCODER_UNAVAILABLE`、終了コード3を確認。system CLIの`libopenh264`利用可も確認。 |
-| CPAL 0.17.3 / Linux ALSA | `PASS` | Rust 1.100.1でcheck・実行。ALSA hostから22 output devicesを列挙。音声streamの再生は未試験。 |
+| CPAL 0.17.3 / Linux ALSA (Phase 0 baseline) | `PASS` | Rust 1.100.1でcheck・実行。ALSA hostから22 output devicesを列挙。Phase 5のstream再生結果は専用行に記録。 |
 | CPAL 0.18.2 / Linux ALSA | `PASS` | Rust 1.100.1でcheck・実行。ALSA hostから22 output devicesを列挙。音声streamの再生は未試験。 |
+| CPAL 0.17.3 / Fedora 45 default audio stream | `PASS` | `snapclip-audio` opt-in hardware test created and ran on `Default Audio Device`, 44,100 Hz stereo f32; single-track and four-track signals consumed. |
+| CPAL 0.17.3 / Linux queue underrun and silence fill | `PASS` | Physical stream reported underrun; callback produced zero samples for unavailable queue data. Deterministic ring tests also verify whole-write backpressure and counters. |
+| CPAL 0.17.3 / pause-resume-stop-reinitialize | `PASS` | Fedora 45 hardware smoke test completed lifecycle transitions and asserted rendered-frame clock reset on stop. |
+| CPAL callback-only CPU profile | `NOT TESTED` | `/usr/bin/time -v` measured the whole 2.53 s debug hardware-test process (0.08 s user, 0.03 s system, 10,604 KiB peak RSS); it does not isolate callback CPU or represent release-process RSS. |
+| CPAL device disconnection / reconnect | `NOT TESTED` | Stream error callback maps backend errors to failed health, but physical removal/reconnect was not simulated. |
 | CPAL 0.18.2 / macOS 12 | `KNOWN ISSUE` | crate READMEのCoreAudio最低OSはmacOS 14.2で、macOS 12+目標と不一致。macOS 12での実ビルド・実行は未試験。 |
-| CPAL 0.17.3 / macOS 12 | `NOT TESTED` | READMEにmacOS最低OSの明示がなく、macOS 12でのビルド・実行結果もない。候補のまま。 |
-| Windows 10/11のCPAL | `NOT TESTED` | `spikes/phase0/scripts/test-windows-cpal.ps1`を用意。 |
+| CPAL 0.17.3 / macOS 12 | `NOT TESTED` | Linux stream success is not extrapolated. READMEにmacOS最低OSの明示がなく、macOS 12での実ビルド・実行結果もない。 |
+| Windows 10/11のCPAL | `NOT TESTED` | `spikes/phase0/scripts/test-windows-cpal.ps1`を用意。Phase 5はLinux実機のみ。 |
+| GitHub Actions remote CI | `NOT TESTED` | WorkflowにLinux ALSA prerequisitesとWindows/macOS audio-crate build checksを追加。Remote workflowは未実行。 |
 | Debian 11 / Ubuntu 20.04+ | `NOT TESTED` | Fedora上でのビルド結果を最低対象へ外挿しない。 |
 | Fedoraホストで作ったFFmpeg/Rust成果物をUBI 8.10で実行 | `KNOWN ISSUE` | UBIのglibc 2.28で実行失敗。要求不足シンボルに`GLIBC_2.32/2.33/2.34/2.44`等を確認。image digestと詳細は下記。 |
 | UBI 8互換コンテナ内で作った成果物の実行 | `NOT TESTED` | Phase 0ではコンテナ内フル再ビルドを行わない。後続Phase用の方針・runtime試験スクリプトを用意。 |
@@ -78,5 +84,5 @@ bash spikes/phase0/scripts/test-ubi8-runtime.sh \
 
 - 製品Workspace、domain、UI、timeline、再生キューは作成していない。
 - GUIスパイクはX11上の空UIのみ。操作性能、実プロジェクト負荷、Waylandネイティブ、最低GPUは未試験。
-- CPALスパイクはhost・出力device列挙まで。音声stream生成・再生・アンダーランは未試験。
+- CPAL 0.17.3のLinux stream生成・再生・underflow・pause/resume/stop/reinitializeをPhase 5で確認。macOS 12/Windows、device disconnection、callback-only performance profilingは未試験。
 - Tier 1候補codecのうち、実デコード測定したのはH.264 Constrained Baseline素材のみ。他codecの列挙は実ファイル再生保証ではない。

@@ -83,11 +83,35 @@ libraryを含み、個別allocationの測定値ではない。最大RGBA出力fr
 これは単一hostでのdecoder/API測定であり、旧CPUでのリアルタイム保証ではない。
 Core 2 Duo級CPU、他OS、glibc 2.28は引き続き未検証。
 
+## Phase 5 Audio output and mixer
+
+The implementation uses f32 interleaved PCM, a fixed 200 ms SPSC queue, and input/mix blocks capped at 100 ms and 1 MiB. The output queue also has a 1 MiB byte ceiling to reject implausibly high device sample rates rather than attempting an unbounded allocation.
+
+| Condition | Measured / configured value |
+|---|---|
+| Host | Fedora Linux 45 x86_64, glibc 2.44 |
+| CPU / RAM / GPU | Intel Core i7-6600U @ 2.60 GHz, 2 cores / 4 logical CPUs / 11 GiB / Intel HD Graphics 520 (not used by audio output) |
+| Audio native dependency | ALSA 1.2.16.1-2.fc45; `alsa-lib-devel` installed |
+| Runtime stream | CPAL 0.17.3, `Default Audio Device`, 44,100 Hz, stereo, f32 |
+| Queue at 44.1 kHz stereo | 8,820 sample frames; 17,640 f32 samples; 70,560 bytes; exactly 200 ms |
+| Queue at 48 kHz stereo | 9,600 sample frames; 19,200 f32 samples; 76,800 bytes; exactly 200 ms |
+| Maximum PCM/mix block | 100 ms and 1 MiB; 44.1 kHz stereo 100 ms input is 4,410 frames / 35,280 bytes |
+| Test | Opt-in debug integration binary exercised a single-track signal, four-track mix, underrun/silence, pause/resume/stop/reinitialize |
+| Whole test-process resource sample | 2.53 s wall, 0.08 s user, 0.03 s system, 4% CPU, 10,604 KiB peak RSS (`/usr/bin/time -v`) |
+| FFmpeg | Not loaded or used by the audio hardware test |
+
+The process CPU and RSS values include the Rust test harness and are not an isolated CPAL callback profile, release build baseline, or product idle-memory measurement. No callback-specific profiler or allocation instrumentation was used; callback-only CPU and allocation measurements are `NOT TESTED`. The callback code path was source-reviewed to contain only ring reads, output conversion/zero-fill, and atomics; it has no allocation, lock, log, file I/O, or FFmpeg call. Underflow was exercised on the physical stream and deterministic tests verified zero fill and counters.
+
+Four 100 ms PCM inputs plus one 100 ms mix output account for 176,400 bytes at the measured 44.1 kHz stereo format; adding the 70,560-byte output queue yields about 241 KiB of explicitly bounded audio sample storage, excluding ring metadata and other process allocations. This is a capacity calculation, not an RSS measurement.
+
+The opt-in test passed on this Linux host. CPAL output on macOS 12 and Windows, physical device disconnection/reconnection, release-mode audio CPU, long-duration drift/latency, and old-CPU performance remain unverified. Phase 0 compatibility statuses are not changed by this measurement.
+
 ## 測定コマンド
 
 ```sh
 bash spikes/phase0/scripts/run-gui-smokes.sh
 bash spikes/phase0/scripts/bench-h264-decode.sh
+SNAPCLIP_RUN_AUDIO_HARDWARE_TESTS=1 cargo test -p snapclip-audio --test hardware_output -- --ignored --nocapture
 ```
 
 `bench-h264-decode.sh`はsystem FFmpegに`libopenh264` encoderがある場合、固定条件のfixtureを`/tmp`へ生成する。既存のH.264 fixtureを引数に渡すこともできる。
@@ -96,5 +120,5 @@ bash spikes/phase0/scripts/bench-h264-decode.sh
 
 - 720pは上限であり、低性能CPUでのリアルタイム保証ではない。specどおり360p/480pへ落とす品質モードと必要に応じたframe間引きを候補として維持する。
 - Core 2 Duo級CPU、最小GPU、複数track、操作時frame drop、音声latency、実プロセスの起動cold-startは未測定。
-- 64 MiB frame-memory capと100〜250 ms audio queueは初期設計値のまま。Phase 0ではqueueを実装せず、測定済み容量として扱わない。
+- 64 MiB frame-memory capは初期設計値。音声キューの初期候補100〜250 msからPhase 5では200 msを採用し、Linux実機でunderflowとlifecycleを確認した。OS横断のレイテンシ保証ではない。
 - OS全体のRAM使用量とアプリprocess RSSを混同しない。

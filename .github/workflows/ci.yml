@@ -25,7 +25,7 @@ jobs:
       - name: Install FFmpeg build prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install --yes build-essential ffmpeg gnupg nasm pkg-config yasm
+          sudo apt-get install --yes build-essential ffmpeg gnupg libasound2-dev nasm pkg-config yasm
           curl --fail --location --retry 3 \
             https://apt.llvm.org/llvm-snapshot.gpg.key \
             --output /tmp/llvm-snapshot.gpg.key
@@ -89,6 +89,15 @@ jobs:
         run: |
           cargo tree -p snapclip-ffmpeg -e features
           cargo tree -i rsmpeg
+      - name: Inspect isolated audio dependencies
+        run: |
+          cargo tree -p snapclip-audio -e features
+          cargo tree -i cpal
+          cargo tree -i ringbuf
+          if cargo tree -p snapclip-audio | grep -E '(^| )((tokio)|(async-std)) v'; then
+            echo "An async runtime must not enter the audio dependency graph."
+            exit 1
+          fi
       - name: Build workspace
         run: cargo build --workspace
       - name: Run minimal application
@@ -97,7 +106,7 @@ jobs:
         run: cargo run -p snapclip-app -- --diagnostics
 
   cross-platform-build:
-    name: App and domain build (${{ matrix.os }})
+    name: App, domain, and audio build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -112,5 +121,5 @@ jobs:
         uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: clippy, rustfmt
-      - name: Build app and domain skeleton
-        run: cargo build -p snapclip-app -p snapclip-domain --all-targets
+      - name: Build app, domain, and audio
+        run: cargo build -p snapclip-app -p snapclip-domain -p snapclip-audio --all-targets
