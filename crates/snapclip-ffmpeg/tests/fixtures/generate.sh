@@ -150,10 +150,10 @@ if len(known_codec_id) != len(replacement) or known_codec_id not in unsupported:
 PY
 
 if ! "$ffprobe_bin" -v error -show_entries frame=best_effort_timestamp_time \
-    -of csv=p=0 "$output_dir/vfr.mkv" |
+    -of default=noprint_wrappers=1:nokey=1 "$output_dir/vfr.mkv" |
     python3 -c '
 import sys
-values = [float(line.strip()) for line in sys.stdin if line.strip()]
+values = [float(line.strip().rstrip(",")) for line in sys.stdin if line.strip().rstrip(",")]
 intervals = [round(right-left, 6) for left, right in zip(values, values[1:])]
 if len(set(intervals)) < 2:
     raise SystemExit("VFR fixture has no varying frame timestamp intervals")
