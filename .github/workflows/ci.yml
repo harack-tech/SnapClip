@@ -61,8 +61,9 @@ jobs:
           make install
       - name: Configure FFmpeg and Clang environment
         run: |
+          echo "CLANG_PATH=/usr/bin/clang-20" >> "$GITHUB_ENV"
           echo "LIBCLANG_PATH=/usr/lib/llvm-20/lib" >> "$GITHUB_ENV"
-          echo "BINDGEN_EXTRA_CLANG_ARGS=-isystem /usr/lib/llvm-20/lib/clang/20/include" >> "$GITHUB_ENV"
+          echo "BINDGEN_EXTRA_CLANG_ARGS=-isystem /usr/lib/llvm-20/lib/clang/20/include -isystem /usr/include/x86_64-linux-gnu" >> "$GITHUB_ENV"
           echo "FFMPEG_PKG_CONFIG_PATH=$RUNNER_TEMP/ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
           echo "PKG_CONFIG_PATH=$RUNNER_TEMP/ffmpeg/lib/pkgconfig" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$RUNNER_TEMP/ffmpeg/lib" >> "$GITHUB_ENV"
