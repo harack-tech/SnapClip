@@ -19,7 +19,20 @@ command -v python3 >/dev/null || {
     exit 2
 }
 
-for encoder in libopenh264 aac mpeg4 mjpeg libmp3lame pcm_s16le; do
+h264_encoder=""
+for candidate in libopenh264 libx264; do
+    if "$ffmpeg_bin" -hide_banner -encoders 2>/dev/null |
+        awk -v encoder="$candidate" '$2 == encoder { found = 1 } END { exit !found }'; then
+        h264_encoder="$candidate"
+        break
+    fi
+done
+if [ -z "$h264_encoder" ]; then
+    printf 'Required fixture encoder is unavailable: %s\n' 'libopenh264 or libx264' >&2
+    exit 2
+fi
+
+for encoder in aac mpeg4 mjpeg libmp3lame pcm_s16le; do
     if ! "$ffmpeg_bin" -hide_banner -encoders 2>/dev/null |
         awk -v encoder="$encoder" '$2 == encoder { found = 1 } END { exit !found }'; then
         printf 'Required fixture encoder is unavailable: %s\n' "$encoder" >&2
@@ -38,7 +51,7 @@ make_av_fixture() {
         -f lavfi -i "testsrc2=size=160x90:rate=25" \
         -f lavfi -i "sine=frequency=440:sample_rate=48000" \
         -t 1 -map 0:v:0 -map 1:a:0 \
-        -c:v libopenh264 -b:v 200k -pix_fmt yuv420p \
+        -c:v "$h264_encoder" -b:v 200k -pix_fmt yuv420p \
         -c:a aac -b:a 64k "$@" -shortest -f "$container" "$output"
 }
 
@@ -66,7 +79,7 @@ make_av_fixture matroska "$output_dir/mkv-h264-aac.mkv"
     -c:a pcm_s16le "$output_dir/audio-5.1.wav"
 "$ffmpeg_bin" -hide_banner -loglevel error -y \
     -f lavfi -i "testsrc2=size=1920x1080:rate=25" -t 1 \
-    -an -c:v libopenh264 -b:v 1200k -pix_fmt yuv420p \
+    -an -c:v "$h264_encoder" -b:v 1200k -pix_fmt yuv420p \
     -f matroska "$output_dir/high-resolution.mkv"
 
 mkdir -p "$output_dir/vfr-source"
@@ -87,19 +100,19 @@ file 'frame-04.png'
 EOF
     "$ffmpeg_bin" -hide_banner -loglevel error -y \
         -f concat -safe 0 -i list.txt -fps_mode passthrough \
-        -c:v libopenh264 -b:v 200k -pix_fmt yuv420p \
+        -c:v "$h264_encoder" -b:v 200k -pix_fmt yuv420p \
         -f matroska "$output_dir/vfr.mkv"
 )
 "$ffmpeg_bin" -hide_banner -loglevel error -y \
     -f lavfi -i "testsrc2=size=160x90:rate=25" -t 1 \
-    -an -c:v libopenh264 -b:v 200k -pix_fmt yuv420p \
+    -an -c:v "$h264_encoder" -b:v 200k -pix_fmt yuv420p \
     -f matroska "$output_dir/video-only.mkv"
 "$ffmpeg_bin" -hide_banner -loglevel error -y \
     -f lavfi -i "testsrc2=size=160x90:rate=25" \
     -f lavfi -i "sine=frequency=440:sample_rate=48000" \
     -f lavfi -i "sine=frequency=880:sample_rate=48000" \
     -t 1 -map 0:v:0 -map 1:a:0 -map 2:a:0 \
-    -c:v libopenh264 -b:v 200k -pix_fmt yuv420p \
+    -c:v "$h264_encoder" -b:v 200k -pix_fmt yuv420p \
     -c:a aac -b:a 64k -shortest -f matroska "$output_dir/multiple-audio.mkv"
 "$ffmpeg_bin" -hide_banner -loglevel error -y \
     -display_rotation:v:0 90 -i "$output_dir/mp4-h264-aac.mp4" \
