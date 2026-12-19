@@ -310,22 +310,41 @@ fn invalid_inputs_return_decode_errors_without_unbounded_work() {
 #[cfg(target_os = "linux")]
 #[test]
 fn repeated_decoder_drop_releases_input_file_descriptors() {
-    fn open_fd_count() -> usize {
+    struct TempFileGuard(std::path::PathBuf);
+    impl Drop for TempFileGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    fn open_fd_count_for(target: &std::path::Path) -> usize {
         std::fs::read_dir("/proc/self/fd")
             .expect("Linux procfs descriptor table is available")
+            .filter_map(Result::ok)
+            .filter_map(|entry| std::fs::read_link(entry.path()).ok())
+            .filter(|link| link == target)
             .count()
     }
 
-    let before = open_fd_count();
+    let unique_path =
+        std::env::temp_dir().join(format!("snapclip-fd-leak-test-{}.mp4", std::process::id()));
+    std::fs::copy(fixture("mp4-h264-aac.mp4"), &unique_path)
+        .expect("test fixture should copy to a unique temp path");
+    let _guard = TempFileGuard(unique_path.clone());
+    let canonical_path =
+        std::fs::canonicalize(&unique_path).expect("temp fixture path should canonicalize");
+
+    assert_eq!(open_fd_count_for(&canonical_path), 0);
     for _ in 0..10 {
-        let mut decoder =
-            VideoDecoder::open(&fixture("mp4-h264-aac.mp4"), 0).expect("video stream should open");
+        let mut decoder = VideoDecoder::open(&canonical_path, 0).expect("video stream should open");
         assert!(decoder.next_frame().expect("frame should decode").is_some());
         drop(decoder);
     }
-    let after = open_fd_count();
-    assert!(
-        after <= before + 1,
-        "descriptor count grew from {before} to {after}"
+    let remaining = open_fd_count_for(&canonical_path);
+    assert_eq!(
+        remaining,
+        0,
+        "expected all descriptors for {} to be released, but {remaining} remained open",
+        canonical_path.display()
     );
 }
